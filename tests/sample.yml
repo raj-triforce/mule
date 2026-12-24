@@ -1,0 +1,27 @@
+app:
+  mode: workflow
+  name: A
+kind: app
+version: 0.5.0
+workflow:
+  graph:
+    nodes:
+    - id: n1
+      data:
+        type: start
+        title: S
+    - id: n2
+      data:
+        type: code
+        title: C
+    - id: n3
+      data:
+        type: end
+        title: E
+    edges:
+    - id: e1
+      source: n1
+      target: n2
+    - id: e2
+      source: n2
+      target: n3

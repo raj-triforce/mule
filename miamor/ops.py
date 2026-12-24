@@ -8,6 +8,7 @@ from .store import MiamorError
 from .dsl import diff as dsldiff
 
 API = "/console/api"
+HIDDEN = "[__HIDDEN__]"
 
 
 def say(m=""):
@@ -41,6 +42,13 @@ class Ctx:
         r = self.c.api("POST", f"{API}{path}", json=body, files=files)
         return r
 
+    def call(self, method, path, body=None, *, params=None, files=None, data=None):
+        """Request that must succeed. Returns the JSON body, or {} when there is none (204)."""
+        r = self.c.api(method, f"{API}{path}", json=body, params=params, files=files, data=data)
+        if r.status_code >= 400:
+            raise MiamorError(f"{method} {path}: HTTP {r.status_code} {clip(r.text, 400)}")
+        return r.json() if r.content else {}
+
     def close(self):
         self.c.close()
 
@@ -52,7 +60,8 @@ class Ctx:
 
     def guard(self, args, summary: dict):
         say(f"\n=== WRITE on profile '{self.p['name']}' ({self.p['base_url']}) ===")
-        say(json.dumps(summary, indent=2, ensure_ascii=False, default=str)[:6000])
+        text = json.dumps(summary, indent=2, ensure_ascii=False, default=str)
+        say(text if len(text) <= 6000 else text[:6000] + f"\n... PREVIEW CUT: {len(text) - 6000} more characters not shown here")
         if not getattr(args, "yes", False):
             say("\nDry run only. Re-run with --yes to apply.")
             return False
@@ -134,6 +143,8 @@ def graph_summary(g):
     out = []
     for n in g["nodes"]:
         d = n["data"]
+        if not d.get("type"):  # canvas notes
+            continue
         row = {"id": n["id"], "type": d.get("type"), "title": d.get("title"),
                "next": [e["target"] for e in g["edges"] if e["source"] == n["id"]]}
         if d.get("type") == "llm":
@@ -364,6 +375,18 @@ def workflow_check(x, a):
             "note": "local schema checks only; server-side validation happens at import (use a throw-away app yourself if you need it)"})
 
 
+def keep_secrets(new: dict, draft: dict | None) -> list[str]:
+    """Exports blank secret env values and the server stores what it is given, so a plain re-import wipes them.
+    For secrets that are blank in the file but exist on the server, send Dify's 'keep the stored value' marker."""
+    have = {e.get("id") for e in (draft or {}).get("environment_variables", []) if e.get("value_type") == "secret"}
+    kept = []
+    for e in (new.get("workflow") or {}).get("environment_variables") or []:
+        if e.get("value_type") == "secret" and not e.get("value") and e.get("id") in have:
+            e["value"] = HIDDEN
+            kept.append(e.get("name"))
+    return kept
+
+
 def workflow_import(x, a):
     app = resolve_app(x, a.app)
     text = Path(a.file).read_text("utf-8")
@@ -373,10 +396,23 @@ def workflow_import(x, a):
     if new["app"]["mode"] != app["mode"]:
         raise MiamorError(f"mode mismatch: file is {new['app']['mode']}, app is {app['mode']}")
     old_text = try_export(x, app)
+    kept = []
+    if old_text is not None:
+        secrets = [e for e in (new.get("workflow") or {}).get("environment_variables") or []
+                   if e.get("value_type") == "secret" and not e.get("value")]
+        if secrets:
+            kept = keep_secrets(new, x.get(wf_path(app)))
+            if kept:
+                text = dsldiff.dump(new)
     if old_text is None:
         say("note: app has no draft workflow yet; importing into an empty app (no backup possible)")
     d = dsldiff.diff(dsldiff.load(old_text) if old_text else {"workflow": {"graph": {"nodes": [], "edges": []}}}, new)
     summary = {"action": "import (overwrites the app's DRAFT workflow)", "app": slim(app), "file": a.file, "diff": d}
+    if kept:
+        # the marker is transport only; do not report it as a change
+        d["workflow_settings_changes"] = [c for c in d["workflow_settings_changes"] if c["new"] != HIDDEN]
+        d["identical"] = not any(d[k] for k in d if k != "identical")
+        summary["secrets_kept_from_server"] = kept
     if d["identical"]:
         say("No differences; nothing to import.")
         return x.emit({"changed": False})
@@ -414,13 +450,15 @@ def workflow_publish(x, a):
     df = dsldiff.diff(wrap(pub), wrap(d))
     if not x.guard(a, {"action": "publish draft", "app": slim(app), "draft_hash": d.get("hash"), "diff_vs_published": df}):
         return x.emit({"published": False, "diff": df})
-    bk = backup_dir(x, app) / (time.strftime("%Y%m%dT%H%M%S") + "-prepublish.yml")
-    bk.write_text(export_text(x, app, False), "utf-8")
+    bk = None
+    if pub is not None:  # back up the live version being replaced (the draft is what replaces it)
+        bk = backup_dir(x, app) / (time.strftime("%Y%m%dT%H%M%S") + "-prepublish-published.yml")
+        bk.write_text(x.get(f"/apps/{app['id']}/export", include_secret="false", workflow_id=pub["id"])["data"], "utf-8")
     body = {k: v for k, v in (("marked_name", a.name), ("marked_comment", a.comment)) if v}
     r = x.post(f"/apps/{app['id']}/workflows/publish", body)
     if r.status_code >= 400:
         raise MiamorError(f"publish failed: HTTP {r.status_code} {clip(r.text, 300)}")
-    x.emit({"published": True, "result": r.json(), "backup": str(bk)})
+    x.emit({"published": True, "result": r.json(), "previous_published_backup": str(bk) if bk else None})
 
 
 def load_inputs(s):

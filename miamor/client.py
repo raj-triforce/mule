@@ -123,6 +123,8 @@ class Client:
                 return False
             self.http.cookies.set((self.p.get("cookie_prefix") or "") + "refresh_token", rt)
         r = self.raw("POST", "/console/api/refresh-token", headers=self._h(True))
+        if r.status_code in (403, 429):
+            raise MiamorError(f"token refresh: HTTP {r.status_code} (rate limited/blocked, not retrying or logging in)")
         if r.status_code != 200:
             return False
         rotated = {cookie.name.removeprefix("__Host-"): cookie for cookie in r.cookies.jar}
@@ -153,14 +155,14 @@ class Client:
             h["X-CSRF-Token"] = self.csrf
         return h
 
-    def api(self, method: str, path: str, *, params=None, json=None, files=None) -> httpx.Response:
+    def api(self, method: str, path: str, *, params=None, json=None, files=None, data=None) -> httpx.Response:
         """Authenticated call. On 401: ONE refresh (or re-login) then replay once; never on 403/429."""
         self.ensure_session()
         write = method.upper() not in ("GET", "HEAD")
-        r = self.raw(method, path, params=params, json=json, files=files, headers=self._h(write))
+        r = self.raw(method, path, params=params, json=json, files=files, data=data, headers=self._h(write))
         if r.status_code == 401:
             if self.refresh() or self._relogin():
-                r = self.raw(method, path, params=params, json=json, files=files, headers=self._h(write))
+                r = self.raw(method, path, params=params, json=json, files=files, data=data, headers=self._h(write))
         return r
 
     def _relogin(self) -> bool:

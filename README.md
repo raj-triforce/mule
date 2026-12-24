@@ -1,13 +1,15 @@
 # Mule CLI for Dify
 
-Share `dist/miamor_mule-0.1.1-py3-none-any.whl`. The wheel contains the CLI and its agent guide. Each recipient configures their own Dify login.
+Inspect and change self-hosted Dify: apps, workflows, runs, plugins, knowledge bases and knowledge pipelines.
+
+Share `dist/miamor-0.2.0-py3-none-any.whl`. The wheel contains the CLI and its agent guide. Each recipient configures their own Dify login.
 
 ## Install on a laptop
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/), open a terminal in the folder containing the wheel, then run these commands on Windows, macOS, or Linux.
 
 ```sh
-uv tool install --python 3.12 ./miamor_mule-0.1.1-py3-none-any.whl
+uv tool install --python 3.12 ./miamor-0.2.0-py3-none-any.whl
 uv tool update-shell
 ```
 
@@ -26,8 +28,8 @@ Run `mule profile add` yourself in an interactive terminal. Choose a profile nam
 
 ## Use from an AI assistant
 
-In a shell-enabled coding assistant, ask “Run `mule agent-guide`, then use `mule apps list` to show my Dify apps.” The assistant needs access to the executable, profile and credentials under your OS account. Assistants running inside containers or on remote hosts need their own installation and profile.
+In a shell-enabled coding assistant, ask “Run `mule agent-guide`, then `mule context` to learn what is on my Dify server.” The assistant needs access to the executable, profile and credentials under your OS account. Assistants running inside containers or on remote hosts need their own installation and profile.
 
 ## Rebuild or uninstall
 
-From this source folder run `python -m pip wheel --no-deps --wheel-dir dist .` with Python 3.12 or newer. To remove the tool installed by uv, run `uv tool uninstall miamor-mule`.
+From this source folder run `python -m pip wheel --no-deps --wheel-dir dist .` with Python 3.12 or newer. To remove the tool installed by uv, run `uv tool uninstall miamor`.

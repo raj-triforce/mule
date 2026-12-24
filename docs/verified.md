@@ -48,3 +48,16 @@ Anything on 1.16.1 at runtime; real import/publish/plugin-install/run against a 
 - Draft run over SSE (`POST workflows/draft/run`): events `workflow_started`, `node_started/finished`, `workflow_finished` parsed; `runs trace latest` then shows per-node inputs/outputs.
 - `publish` works (`{"result":"success"}`), draft-vs-published diff shows identical afterwards; never-published apps show diff vs empty.
 - Not run live: `import` with a `pending` DSL (newer/older-major version), plugin install/upgrade/uninstall, anything on `prod` (1.11.1).
+
+---
+# Addendum 3: knowledge base and pipeline commands on `staging` (1.16.1), throw-away items (all deleted)
+Request shapes come from 1.16.1 source. Run live:
+- **Knowledge base** (economy): create, edit, delete; add file; status; chunks add/edit/enable/disable/delete; CSV chunk import; keyword search; metadata add/set/rename/delete; document rename/disable/enable/delete.
+- **Pipeline** (built-in ECO template): create, export, check, import, publish, draft run with a local file, trace, published run (3 chunks indexed), search.
+- `POST .../segment` answered **HTTP 500 although the chunk was saved** (seen twice). `kb chunk-add` checks before reporting failure.
+- Economy knowledge bases default to `semantic_search`, which failed (`Model text-embedding-3-large is disabled`). `kb search` uses keyword search for them.
+- Pipeline runs need the input form values; `pipeline run` fills the server defaults.
+- **Secrets:** re-importing an export as-is blanked a secret env var (length 8 -> 0). `workflow import` kept it (8). Verified.
+- **Publish backup** contains the previously published version. Verified.
+
+**Not run live:** `doc-action` archive/pause/resume/retry, `child` add/edit/delete, high_quality indexing, external knowledge base search, non-file data sources, `pipeline node-run`, empty `pipeline create`, secret keeping on `pipeline import`, anything on `prod` or on 1.21.0.

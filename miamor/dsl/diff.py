@@ -26,15 +26,19 @@ def _flat(o, pre=""):
         yield pre, o
 
 
-def _changes(a, b, limit=40):
+# canvas-only keys of a node; exact names so data fields such as max_width are still compared
+LAYOUT = {"position.x", "position.y", "positionAbsolute.x", "positionAbsolute.y", "width", "height", "selected", "data.selected"}
+
+
+def _changes(a, b):
     fa, fb = dict(_flat(a)), dict(_flat(b))
     ch = []
     for k in sorted(set(fa) | set(fb)):
         if fa.get(k, "<absent>") != fb.get(k, "<absent>"):
-            if k.endswith(("position.x", "position.y", "positionAbsolute.x", "positionAbsolute.y", "width", "height", "selected")):
+            if k in LAYOUT:
                 continue
             ch.append({"path": k, "old": _clip(fa.get(k, "<absent>")), "new": _clip(fb.get(k, "<absent>"))})
-    return ch[:limit]
+    return ch  # never truncated: people approve writes from this list
 
 
 def _clip(v, n=160):

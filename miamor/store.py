@@ -41,6 +41,10 @@ def save_profile(name: str, fields: dict) -> None:
     if not NAME_RE.match(name):
         raise MiamorError("Profile name: letters, digits, _ . - only (max 32).")
     data = _read(PROFILES)
+    old_url = data.get("profiles", {}).get(name, {}).get("base_url")
+    if old_url and fields.get("base_url") != old_url:
+        for k in ("access_token", "refresh_token", "csrf_token", "pat"):
+            del_secret(name, k)  # never send one server's tokens to another
     data.setdefault("profiles", {})[name] = {k: v for k, v in fields.items() if k != "name" and v not in (None, "")}
     _write(PROFILES, data)
 

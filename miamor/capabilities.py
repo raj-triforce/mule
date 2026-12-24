@@ -19,7 +19,7 @@ PROBES = [
     ("plugin.tasks", "/console/api/workspaces/current/plugin/tasks"),
     ("tool-providers", "/console/api/workspaces/current/tool-providers"),
     ("openapi.v1.mcp", "/openapi/v1/mcp"),
-    ("personal-access-token?", "/console/api/personal-access-tokens"),
+    ("personal-access-token?", "/console/api/account/personal-access-tokens"),
 ]
 
 

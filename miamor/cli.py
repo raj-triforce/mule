@@ -1,7 +1,7 @@
 from __future__ import annotations
 import argparse, getpass, json, sys
 from urllib.parse import urlparse
-from . import store, capabilities, ops
+from . import store, capabilities, ops, knowledge, pipeline, context
 from .client import Client, default_pw_encoding
 from .store import MiamorError
 
@@ -272,6 +272,65 @@ def build():
     cmd(g, "list", ops.tools_list, "tool providers")
     g = sp.add_parser("host").add_subparsers(dest="sub", required=True)
     cmd(g, "status", ops.host_status, "optional host-access module status")
+    kbarg = A("kb", help="knowledge base id or exact name")
+    doc = A("doc", help="document id")
+    chunk = A("chunk", help="chunk id")
+    content = [A("--content", required=True), A("--answer"), A("--keywords", help="comma separated")]
+    cmd(sp, "context", context.context, "everything an agent needs about this server, in one call", [A("-o", "--output")])
+    g = sp.add_parser("nodes", help="node type catalog").add_subparsers(dest="sub", required=True)
+    cmd(g, "list", context.node_list, "all node types and how to extend")
+    cmd(g, "show", context.node_show, "server default config for a node type", [A("type"), A("--app"), A("--kb")])
+
+    g = sp.add_parser("kb", help="knowledge bases").add_subparsers(dest="sub", required=True)
+    k = knowledge
+    cmd(g, "list", k.kb_list, "list knowledge bases", [A("--name")])
+    cmd(g, "show", k.kb_show, "settings, retrieval, metadata fields", [kbarg, full])
+    cmd(g, "apps", k.kb_apps, "apps using it", [kbarg])
+    cmd(g, "docs", k.kb_docs, "list documents", [kbarg, A("--keyword"), A("--status")])
+    cmd(g, "doc", k.kb_doc, "one document in detail", [kbarg, doc])
+    cmd(g, "status", k.kb_status, "indexing status", [kbarg])
+    cmd(g, "chunks", k.kb_chunks, "chunks of a document", [kbarg, doc, full, A("--keyword"), A("--page", type=int, default=1), A("--limit", type=int, default=20)])
+    cmd(g, "children", k.kb_children, "child chunks (parent-child)", [kbarg, doc, chunk])
+    cmd(g, "search", k.kb_search, "retrieval test", [kbarg, A("query"), full, A("--method", choices=["semantic_search", "full_text_search", "hybrid_search", "keyword_search"]), A("--top-k", type=int), A("--score", type=float)])
+    cmd(g, "create", k.kb_create, "create an empty knowledge base", [A("name"), A("--description"), A("--indexing", choices=["high_quality", "economy"])], write=True)
+    cmd(g, "edit", k.kb_edit, "change name, description or any setting", [kbarg, A("--name"), A("--description"), A("--set-json", help="JSON or @file with dataset fields")], write=True)
+    cmd(g, "delete", k.kb_delete, "delete a knowledge base", [kbarg], write=True)
+    cmd(g, "add", k.kb_add, "upload files as documents", [kbarg, A("files", nargs="+"), A("--indexing", choices=["high_quality", "economy"]), A("--doc-form", choices=["text_model", "qa_model", "hierarchical_model"]), A("--process-rule", help="JSON or @file"), A("--language", default="English")], write=True)
+    cmd(g, "doc-action", k.kb_doc_action, "enable, disable, archive, pause, resume, retry", [kbarg, A("action", choices=["enable", "disable", "archive", "un_archive", "pause", "resume", "retry"]), A("docs", nargs="+")], write=True)
+    cmd(g, "rename-doc", k.kb_rename_doc, "rename a document", [kbarg, doc, A("name")], write=True)
+    cmd(g, "delete-docs", k.kb_delete_docs, "delete documents", [kbarg, A("docs", nargs="+")], write=True)
+    cmd(g, "chunk-add", k.kb_chunk_add, "add a chunk", [kbarg, doc, *content], write=True)
+    cmd(g, "chunk-edit", k.kb_chunk_edit, "replace a chunk", [kbarg, doc, chunk, *content], write=True)
+    cmd(g, "chunk-action", k.kb_chunk_action, "enable, disable or delete chunks", [kbarg, doc, A("action", choices=["enable", "disable", "delete"]), A("chunks", nargs="+")], write=True)
+    cmd(g, "child", k.kb_child, "add, edit or delete a child chunk", [kbarg, doc, chunk, A("action", choices=["add", "edit", "delete"]), A("--child"), A("--content")], write=True)
+    cmd(g, "import-chunks", k.kb_import_chunks, "bulk add chunks from CSV", [kbarg, doc, A("file")], write=True)
+    cmd(g, "meta", k.kb_meta, "list metadata fields", [kbarg])
+    cmd(g, "meta-add", k.kb_meta_add, "add a metadata field", [kbarg, A("name"), A("--type", default="string", choices=["string", "number", "time"])], write=True)
+    cmd(g, "meta-rename", k.kb_meta_edit, "rename a metadata field", [kbarg, A("field"), A("rename")], write=True)
+    q = cmd(g, "meta-delete", k.kb_meta_edit, "delete a metadata field", [kbarg, A("field")], write=True)
+    q.set_defaults(rename=None)
+    cmd(g, "meta-set", k.kb_meta_set, "set metadata on a document", [kbarg, doc, A("assignments", nargs="+")], write=True)
+
+    g = sp.add_parser("pipeline", help="knowledge pipelines").add_subparsers(dest="sub", required=True)
+    P = pipeline
+    node = A("node", help="node id")
+    cmd(g, "templates", P.templates, "pipeline templates")
+    cmd(g, "template", P.template_show, "one template with its DSL", [A("id"), A("--type", default="built-in", choices=["built-in", "customized"])])
+    cmd(g, "list", P.list_, "knowledge bases that use a pipeline")
+    cmd(g, "get", P.get, "draft (or --published) pipeline", [kbarg, pub, full])
+    cmd(g, "nodes", P.nodes, "graph summary", [kbarg])
+    cmd(g, "params", P.params, "user input fields for a data source node", [kbarg, node, pub])
+    cmd(g, "datasources", P.datasources, "installed datasource plugins")
+    cmd(g, "export", P.export, "export DSL to file", [kbarg, A("-o", "--output", required=True), A("--include-secret", action="store_true")])
+    cmd(g, "check", P.check, "local DSL checks", [A("file")])
+    cmd(g, "runs", P.runs, "list runs", [kbarg, A("--limit", type=int, default=20)])
+    cmd(g, "trace", P.trace, "per-node inputs/outputs of a run ('latest' allowed)", [kbarg, A("run"), full, mc])
+    cmd(g, "create", P.create, "new pipeline knowledge base (empty, template or file)", [A("--name"), A("--template"), A("--template-type", default="built-in", choices=["built-in", "customized"]), A("--file")], write=True)
+    cmd(g, "import", P.import_, "import DSL over the draft (backup first)", [kbarg, A("file")], write=True)
+    cmd(g, "publish", P.publish, "publish the draft", [kbarg], write=True)
+    cmd(g, "run", P.run, "process files through the pipeline", [kbarg, A("--file", dest="files", action="append"), A("--datasource-info", help="JSON or @file, for non-file sources"), A("--node"), A("--inputs", help="JSON or @file"), A("--published", action="store_true")], write=True)
+    cmd(g, "node-run", P.node_run, "test one draft node", [kbarg, node, A("--inputs", help="JSON or @file")], write=True)
+
     q = sp.add_parser("diff-versions", help="compare console route tables of two Dify tags (downloads source once)")
     q.add_argument("a"); q.add_argument("b"); q.set_defaults(fn="diff")
     return ap

@@ -1,6 +1,8 @@
 [project]
 name = "miamor"
-version = "0.1.0"
+version = "0.2.0"
+description = "Command-line client for self-hosted Dify"
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["httpx", "keyring", "tomli_w", "pyyaml", "rich"]
 
@@ -8,8 +10,11 @@ dependencies = ["httpx", "keyring", "tomli_w", "pyyaml", "rich"]
 mule = "miamor.cli:main"
 
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["miamor"]
+[tool.setuptools.packages.find]
+include = ["miamor*"]
+
+[tool.setuptools.package-data]
+miamor = ["SKILL.md"]

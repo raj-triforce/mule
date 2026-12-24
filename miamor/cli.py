@@ -208,6 +208,7 @@ def build():
     ap.add_argument("--server", help="use this profile for one command only (does not change the active profile)")
     ap.add_argument("--pretty", action="store_true", help="indented JSON")
     sp = ap.add_subparsers(dest="cmd")
+    sp.add_parser("agent-guide", help="print the bundled instructions for AI assistants")
     pr = sp.add_parser("profile", help="manage profiles").add_subparsers(dest="sub", required=True)
     for s, h in [("add", "add a profile interactively"), ("list", "list profiles"), ("current", "show active profile"),
                  ("show", "show a profile (secrets masked)"), ("use", "set the persistent active profile"),
@@ -294,6 +295,10 @@ def main():
     try:
         if a.cmd is None:
             return menu()
+        if a.cmd == "agent-guide":
+            from importlib.resources import files
+            print(files("miamor").joinpath("SKILL.md").read_text(encoding="utf-8"), end="")
+            return
         if a.cmd == "profile":
             if getattr(a, "name", None) is None and a.sub in ("show", "edit", "test") and a.server:
                 a.name = a.server

@@ -117,15 +117,26 @@ class Client:
         return info
 
     def refresh(self) -> bool:
-        rt = self._cookie("refresh_token") or store.get_secret(self.name, "refresh_token")
-        if not rt:
-            return False
-        self.http.cookies.set((self.p.get("cookie_prefix") or "") + "refresh_token", rt)
+        if not self._cookie("refresh_token"):
+            rt = store.get_secret(self.name, "refresh_token")
+            if not rt:
+                return False
+            self.http.cookies.set((self.p.get("cookie_prefix") or "") + "refresh_token", rt)
         r = self.raw("POST", "/console/api/refresh-token", headers=self._h(True))
-        if r.status_code == 200:
-            self._harvest()
-            return True
-        return False
+        if r.status_code != 200:
+            return False
+        rotated = {cookie.name.removeprefix("__Host-"): cookie for cookie in r.cookies.jar}
+        # Restored cookies lack the domain/path of the server's Set-Cookie.
+        # Remove superseded copies before choosing tokens for the retry and keyring.
+        jar = self.http.cookies.jar
+        for cookie in list(jar):
+            name = cookie.name.removeprefix("__Host-")
+            if name in COOKIES and name in rotated:
+                new = rotated[name]
+                if (cookie.domain, cookie.path, cookie.name) != (new.domain, new.path, new.name):
+                    jar.clear(cookie.domain, cookie.path, cookie.name)
+        self._harvest()
+        return "access_token" in rotated and bool(rotated["access_token"].value)
 
     def ensure_session(self):
         if self.access:
